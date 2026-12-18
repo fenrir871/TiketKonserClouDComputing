@@ -130,6 +130,8 @@ jobs:
           cd /home/gambitneverfold-ticketbb/htdocs/ticketbb.gambitneverfold.web.id
 
           git config --global --add safe.directory /home/gambitneverfold-ticketbb/htdocs/ticketbb.gambitneverfold.web.id
+          git checkout -- package-lock.json
+          git pull origin main
           git pull origin main
 
           rm -rf vendor
