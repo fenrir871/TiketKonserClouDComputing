@@ -214,11 +214,12 @@
             </div>
         </div>
 
-        <!-- Account: Supabase Auth -->
-        <section class="glass-panel p-6 md:p-8 mb-8 rounded-2xl border border-ado-cyan/20">
-            <h3 class="font-cinzel text-xl md:text-2xl font-bold text-white tracking-wide mb-6 pb-3 border-b border-ado-cyan/15">Account</h3>
+        <!-- Login / Register: Supabase Auth -->
+        <section id="auth-panel" class="glass-panel max-w-md mx-auto p-6 md:p-8 rounded-2xl border border-ado-cyan/20">
+            <h3 class="font-cinzel text-xl md:text-2xl font-bold text-white text-center tracking-wide mb-2">Login / Register</h3>
+            <p class="text-sm text-gray-400 text-center mb-6">Log in or create an account to reserve your tickets.</p>
 
-            <form id="auth-form" class="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+            <form id="auth-form" class="space-y-5">
                 <div>
                     <label for="auth-email" class="block text-xs font-mono uppercase tracking-wider text-gray-300 mb-2">Email</label>
                     <input type="email" id="auth-email" required autocomplete="email" class="w-full px-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm">
@@ -228,21 +229,20 @@
                     <input type="password" id="auth-password" required minlength="6" autocomplete="current-password" class="w-full px-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm">
                 </div>
                 <div class="flex space-x-3">
-                    <button type="submit" value="login" class="flex-1 py-3 bg-ado-electric text-ado-deep font-bold text-sm rounded-xl hover:bg-white transition-colors">Log In</button>
-                    <button type="submit" value="signup" class="flex-1 py-3 bg-ado-royal hover:bg-ado-blue border border-ado-cyan/40 text-ado-electric font-bold text-sm rounded-xl transition-colors">Sign Up</button>
+                    <button type="submit" value="login" class="flex-1 py-3 bg-ado-electric text-ado-deep font-bold text-sm rounded-xl hover:bg-white transition-colors">Login</button>
+                    <button type="submit" value="register" class="flex-1 py-3 bg-ado-royal hover:bg-ado-blue border border-ado-cyan/40 text-ado-electric font-bold text-sm rounded-xl transition-colors">Register</button>
                 </div>
             </form>
 
-            <div id="auth-user" class="hidden flex flex-wrap justify-between items-center gap-4">
-                <p class="text-sm text-gray-300">Logged in as <span id="auth-user-email" class="font-bold text-white break-all"></span></p>
-                <button type="button" id="auth-logout" class="px-5 py-3 bg-ado-deep border border-ado-cyan/30 text-white font-bold text-sm rounded-xl hover:bg-ado-royal transition-colors">Log Out</button>
-            </div>
-
-            <p id="auth-message" role="status" class="text-sm mt-4 text-ado-cyan"></p>
+            <p id="auth-message" role="status" class="text-sm text-center mt-4 text-ado-cyan"></p>
         </section>
 
         <!-- Form Wrapper -->
-        <form id="ado-booking-form" onsubmit="handleFormSubmit(event)" class="space-y-8">
+        <form id="ado-booking-form" onsubmit="handleFormSubmit(event)" class="hidden space-y-8">
+
+            <div class="flex justify-end">
+                <button type="button" data-logout class="px-5 py-2 bg-ado-deep border border-ado-cyan/30 text-white font-bold text-sm rounded-xl hover:bg-ado-royal transition-colors">Log Out</button>
+            </div>
 
             <!-- STEP 1: Interactive Seat & Ticket Category Selection -->
             <section class="glass-panel p-6 md:p-8 rounded-2xl border border-ado-cyan/20">
@@ -386,10 +386,14 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-500">
                                 <i class="fa-solid fa-envelope text-sm"></i>
                             </div>
-                            <input type="email" id="email" readonly placeholder="Log in to fill this in" 
+                            <input type="email" id="email" readonly 
                                 class="w-full pl-10 pr-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm" />
                         </div>
-                        <p id="email-error" class="hidden text-ado-rose text-xs mt-1">Please log in first. Your ticket is sent to your account email.</p>
+                        <label class="flex items-center gap-3 mt-3 text-sm text-gray-300 cursor-pointer">
+                            <input type="checkbox" id="email-confirm" required class="w-5 h-5 shrink-0 accent-ado-cyan">
+                            Yes, this is my email
+                        </label>
+                        <button type="button" data-logout class="mt-2 text-sm text-ado-cyan underline hover:text-white">Not your email? Log in again</button>
                     </div>
 
                     <!-- Phone Number -->
@@ -771,7 +775,6 @@ async function handleFormSubmit(event) {
     event.preventDefault();
 
     const fullName = document.getElementById('fullName').value.trim();
-    const email = document.getElementById('email').value.trim();
     const phone = document.getElementById('phone').value.trim();
 
     let isValid = true;
@@ -780,9 +783,7 @@ async function handleFormSubmit(event) {
         if (bad) isValid = false;
     };
     toggle('fullName-error', !fullName);
-    toggle('email-error', !email);
     toggle('phone-error', !phone);
-    if (!email) document.getElementById('auth-email').focus();
     if (!isValid) return;
 
     const addons = [];

@@ -14,12 +14,14 @@ const authMessage = document.getElementById('auth-message');
 authMessage.textContent = new URLSearchParams(window.location.hash.slice(1)).get('error_description');
 
 supabase.auth.onAuthStateChange((event, session) => {
+    document.getElementById('auth-panel').classList.toggle('hidden', !!session);
+    document.getElementById('ado-booking-form').classList.toggle('hidden', !session);
+
+    // Event ini juga muncul saat token diperbarui, jadi centang hanya dihapus kalau akunnya berganti
+    const emailInput = document.getElementById('email');
     const email = session?.user.email ?? '';
-    authForm.classList.toggle('hidden', !!session);
-    document.getElementById('auth-user').classList.toggle('hidden', !session);
-    document.getElementById('auth-user-email').textContent = email;
-    document.getElementById('email').value = email;
-    if (session) document.getElementById('email-error').classList.add('hidden');
+    if (emailInput.value !== email) document.getElementById('email-confirm').checked = false;
+    emailInput.value = email;
 });
 
 authForm.addEventListener('submit', async (event) => {
@@ -33,7 +35,7 @@ authForm.addEventListener('submit', async (event) => {
     button.disabled = true;
     authMessage.textContent = '';
 
-    if (button.value === 'signup') {
+    if (button.value === 'register') {
         const { data, error } = await supabase.auth.signUp({
             ...credentials,
             options: { emailRedirectTo: window.location.origin },
@@ -51,7 +53,10 @@ authForm.addEventListener('submit', async (event) => {
     button.disabled = false;
 });
 
-document.getElementById('auth-logout').addEventListener('click', () => supabase.auth.signOut({ scope: 'local' }));
+document.querySelectorAll('[data-logout]').forEach((button) => button.addEventListener('click', async () => {
+    await supabase.auth.signOut({ scope: 'local' });
+    document.getElementById('auth-email').focus();
+}));
 
 const showDate = document.getElementById('showDate');
 
