@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Adoh Special Live World Tour - Ticket Pass & Reservation</title>
+    @vite('resources/js/app.js')
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome Icons -->
@@ -245,6 +246,7 @@
                                 <div class="text-right">
                                     <span class="text-2xl font-bold font-mono text-ado-electric">$220</span>
                                     <span class="text-xs block text-gray-400">/ ticket</span>
+                                    <span class="text-xs block font-mono text-ado-cyan" data-stock="VIP"></span>
                                 </div>
                             </div>
                         </div>
@@ -264,6 +266,7 @@
                                 <div class="text-right">
                                     <span class="text-2xl font-bold font-mono text-ado-electric">$145</span>
                                     <span class="text-xs block text-gray-400">/ ticket</span>
+                                    <span class="text-xs block font-mono text-ado-cyan" data-stock="STANDING"></span>
                                 </div>
                             </div>
                         </div>
@@ -283,6 +286,7 @@
                                 <div class="text-right">
                                     <span class="text-2xl font-bold font-mono text-ado-electric">$85</span>
                                     <span class="text-xs block text-gray-400">/ ticket</span>
+                                    <span class="text-xs block font-mono text-ado-cyan" data-stock="GENERAL"></span>
                                 </div>
                             </div>
                         </div>
@@ -783,11 +787,16 @@ async function handleFormSubmit(event) {
             })
         });
 
+        if (res.status === 409) {
+            alert((await res.json()).message);
+            return;
+        }
         if (!res.ok) throw new Error('Request failed');
-        const { ticket } = await res.json();
+        const { ticket, email_sent } = await res.json();
         showReceipt(ticket);
+        if (!email_sent) alert('Reservasi tersimpan, tetapi email konfirmasi gagal dikirim.');
     } catch (err) {
-        alert('Gagal mengirim email konfirmasi. Silakan coba lagi.');
+        alert('Reservasi gagal diproses. Silakan coba lagi.');
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;

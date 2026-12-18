@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'supabase' => [
+        'url' => env('VITE_SUPABASE_URL'),
+        'secret' => env('SUPABASE_SECRET_KEY'),
+    ],
+
 ];

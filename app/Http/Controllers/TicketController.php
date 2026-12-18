@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\TicketConfirmation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 class TicketController extends Controller
@@ -45,7 +46,7 @@ class TicketController extends Controller
         $total    = $gross - $discount;
 
         $ticket = [
-            'pass_id'   => 'ADO-' . random_int(1000, 9999) . '-2026',
+            'pass_id'   => 'ADO-' . random_int(100000, 999999) . '-2026',
             'name'      => $data['full_name'],
             'email'     => $data['email'],
             'phone'     => $data['phone'],
@@ -57,8 +58,26 @@ class TicketController extends Controller
             'total'     => $total,
         ];
 
-        Mail::to($ticket['email'])->send(new TicketConfirmation($ticket));
+        $reserved = Http::withHeaders(['apikey' => config('services.supabase.secret')])
+            ->post(config('services.supabase.url') . '/rest/v1/rpc/reserve_ticket', [
+                'ticket' => [...$ticket, 'tier' => $data['tier']],
+            ])
+            ->throw()
+            ->json();
 
-        return response()->json(['ok' => true, 'ticket' => $ticket]);
+        if ($reserved !== true) {
+            return response()->json(['message' => 'Maaf, sisa tiket untuk kategori dan tanggal ini tidak cukup.'], 409);
+        }
+
+        // Reservasi sudah tersimpan, jadi email yang gagal tidak boleh membuat pembeli memesan dua kali
+        $emailSent = true;
+        try {
+            Mail::to($ticket['email'])->send(new TicketConfirmation($ticket));
+        } catch (\Throwable $e) {
+            report($e);
+            $emailSent = false;
+        }
+
+        return response()->json(['ok' => true, 'ticket' => $ticket, 'email_sent' => $emailSent]);
     }
 }
