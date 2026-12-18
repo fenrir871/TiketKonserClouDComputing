@@ -10,7 +10,6 @@ beforeEach(function () {
 
     $this->order = [
         'full_name' => 'Ado Fan',
-        'email' => 'fan@example.com',
         'phone' => '+62 812 0000 0000',
         'quantity' => 2,
         'show_date' => '2026-11-14',
@@ -18,24 +17,32 @@ beforeEach(function () {
         'addons' => ['book'],
         'promo' => 'ADO2026',
     ];
+
+    $this->fakeSupabase = fn ($reserve, $user = null) => Http::fake([
+        'demo.supabase.co/auth/v1/user' => $user ?? Http::response(['email' => 'fan@example.com']),
+        'demo.supabase.co/rest/*' => $reserve,
+    ]);
+    $this->withToken('token-login');
 });
 
 it('menyimpan reservasi ke Supabase lalu mengirim email', function () {
-    Http::fake(['demo.supabase.co/*' => Http::response('true', 200, ['Content-Type' => 'application/json'])]);
+    ($this->fakeSupabase)(Http::response('true'));
 
-    $this->postJson('/ticket/reserve', $this->order)
+    $this->postJson('/ticket/reserve', [...$this->order, 'email' => 'orang-lain@example.com'])
         ->assertOk()
         ->assertJson(['email_sent' => true, 'ticket' => ['total' => 416.5]]);
 
     Http::assertSent(fn ($request) => $request->url() === 'https://demo.supabase.co/rest/v1/rpc/reserve_ticket'
         && $request->hasHeader('apikey', 'sb_secret_test')
+        && $request['ticket']['email'] === 'fan@example.com'
         && $request['ticket']['tier'] === 'VIP'
         && $request['ticket']['quantity'] === 2);
-    Mail::assertSent(TicketConfirmation::class);
+    Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer token-login'));
+    Mail::assertSent(TicketConfirmation::class, 'fan@example.com');
 });
 
 it('menolak pesanan saat stok tidak cukup', function () {
-    Http::fake(['demo.supabase.co/*' => Http::response('false', 200, ['Content-Type' => 'application/json'])]);
+    ($this->fakeSupabase)(Http::response('false'));
 
     $this->postJson('/ticket/reserve', $this->order)->assertStatus(409);
 
@@ -43,7 +50,7 @@ it('menolak pesanan saat stok tidak cukup', function () {
 });
 
 it('tidak mengirim email saat Supabase gagal', function () {
-    Http::fake(['demo.supabase.co/*' => Http::response(['message' => 'Invalid API key'], 401)]);
+    ($this->fakeSupabase)(Http::response(['message' => 'Invalid API key'], 401));
 
     $this->postJson('/ticket/reserve', $this->order)->assertStatus(500);
 
@@ -51,8 +58,25 @@ it('tidak mengirim email saat Supabase gagal', function () {
 });
 
 it('tetap sukses saat reservasi tersimpan tetapi email gagal', function () {
-    Http::fake(['demo.supabase.co/*' => Http::response('true', 200, ['Content-Type' => 'application/json'])]);
+    ($this->fakeSupabase)(Http::response('true'));
     Mail::shouldReceive('to')->andThrow(new RuntimeException('SMTP mati'));
 
     $this->postJson('/ticket/reserve', $this->order)->assertOk()->assertJson(['email_sent' => false]);
+});
+
+it('menolak pesanan tanpa login', function () {
+    Http::fake();
+
+    $this->withoutToken()->postJson('/ticket/reserve', $this->order)->assertUnauthorized();
+
+    Http::assertNothingSent();
+});
+
+it('menolak token login yang tidak sah', function () {
+    ($this->fakeSupabase)(Http::response('true'), Http::response(['error_code' => 'bad_jwt'], 403));
+
+    $this->postJson('/ticket/reserve', $this->order)->assertUnauthorized();
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/rest/'));
+    Mail::assertNothingSent();
 });

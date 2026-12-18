@@ -5,6 +5,54 @@ const supabase = createClient(
     import.meta.env.VITE_SUPABASE_ANON_KEY,
 );
 
+window.supabase = supabase; // dipakai handleFormSubmit di welcome.blade.php
+
+const authForm = document.getElementById('auth-form');
+const authMessage = document.getElementById('auth-message');
+
+// Link verifikasi yang kedaluwarsa kembali ke sini dengan pesan error di URL
+authMessage.textContent = new URLSearchParams(window.location.hash.slice(1)).get('error_description');
+
+supabase.auth.onAuthStateChange((event, session) => {
+    const email = session?.user.email ?? '';
+    authForm.classList.toggle('hidden', !!session);
+    document.getElementById('auth-user').classList.toggle('hidden', !session);
+    document.getElementById('auth-user-email').textContent = email;
+    document.getElementById('email').value = email;
+    if (session) document.getElementById('email-error').classList.add('hidden');
+});
+
+authForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    const credentials = {
+        email: document.getElementById('auth-email').value.trim(),
+        password: document.getElementById('auth-password').value,
+    };
+
+    button.disabled = true;
+    authMessage.textContent = '';
+
+    if (button.value === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+            ...credentials,
+            options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) authMessage.textContent = error.message;
+        // Supabase tidak memberi error untuk email yang sudah terdaftar, hanya identities kosong
+        else if (data.user?.identities?.length === 0) authMessage.textContent = 'This email is already registered. Please log in.';
+        else if (!data.session) authMessage.textContent = `Check ${credentials.email} and click the link to verify your account.`;
+    } else {
+        const { error } = await supabase.auth.signInWithPassword(credentials);
+        if (error) authMessage.textContent = error.message;
+    }
+
+    if (!authMessage.textContent) authForm.reset();
+    button.disabled = false;
+});
+
+document.getElementById('auth-logout').addEventListener('click', () => supabase.auth.signOut({ scope: 'local' }));
+
 const showDate = document.getElementById('showDate');
 
 async function fetchStock() {

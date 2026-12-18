@@ -214,6 +214,33 @@
             </div>
         </div>
 
+        <!-- Account: Supabase Auth -->
+        <section class="glass-panel p-6 md:p-8 mb-8 rounded-2xl border border-ado-cyan/20">
+            <h3 class="font-cinzel text-xl md:text-2xl font-bold text-white tracking-wide mb-6 pb-3 border-b border-ado-cyan/15">Account</h3>
+
+            <form id="auth-form" class="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                <div>
+                    <label for="auth-email" class="block text-xs font-mono uppercase tracking-wider text-gray-300 mb-2">Email</label>
+                    <input type="email" id="auth-email" required autocomplete="email" class="w-full px-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm">
+                </div>
+                <div>
+                    <label for="auth-password" class="block text-xs font-mono uppercase tracking-wider text-gray-300 mb-2">Password (min. 6 characters)</label>
+                    <input type="password" id="auth-password" required minlength="6" autocomplete="current-password" class="w-full px-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm">
+                </div>
+                <div class="flex space-x-3">
+                    <button type="submit" value="login" class="flex-1 py-3 bg-ado-electric text-ado-deep font-bold text-sm rounded-xl hover:bg-white transition-colors">Log In</button>
+                    <button type="submit" value="signup" class="flex-1 py-3 bg-ado-royal hover:bg-ado-blue border border-ado-cyan/40 text-ado-electric font-bold text-sm rounded-xl transition-colors">Sign Up</button>
+                </div>
+            </form>
+
+            <div id="auth-user" class="hidden flex flex-wrap justify-between items-center gap-4">
+                <p class="text-sm text-gray-300">Logged in as <span id="auth-user-email" class="font-bold text-white break-all"></span></p>
+                <button type="button" id="auth-logout" class="px-5 py-3 bg-ado-deep border border-ado-cyan/30 text-white font-bold text-sm rounded-xl hover:bg-ado-royal transition-colors">Log Out</button>
+            </div>
+
+            <p id="auth-message" role="status" class="text-sm mt-4 text-ado-cyan"></p>
+        </section>
+
         <!-- Form Wrapper -->
         <form id="ado-booking-form" onsubmit="handleFormSubmit(event)" class="space-y-8">
 
@@ -359,10 +386,10 @@
                             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-500">
                                 <i class="fa-solid fa-envelope text-sm"></i>
                             </div>
-                            <input type="email" id="email" required placeholder="e.g. ado@utaites.jp" 
+                            <input type="email" id="email" readonly placeholder="Log in to fill this in" 
                                 class="w-full pl-10 pr-4 py-3 bg-ado-deep/90 border border-ado-cyan/30 rounded-xl text-white placeholder-gray-600 focus:outline-none focus:border-ado-electric focus:ring-1 focus:ring-ado-electric transition-all text-sm" />
                         </div>
-                        <p id="email-error" class="hidden text-ado-rose text-xs mt-1">Please enter a valid email address.</p>
+                        <p id="email-error" class="hidden text-ado-rose text-xs mt-1">Please log in first. Your ticket is sent to your account email.</p>
                     </div>
 
                     <!-- Phone Number -->
@@ -753,8 +780,9 @@ async function handleFormSubmit(event) {
         if (bad) isValid = false;
     };
     toggle('fullName-error', !fullName);
-    toggle('email-error', !email || !email.includes('@'));
+    toggle('email-error', !email);
     toggle('phone-error', !phone);
+    if (!email) document.getElementById('auth-email').focus();
     if (!isValid) return;
 
     const addons = [];
@@ -768,16 +796,17 @@ async function handleFormSubmit(event) {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Sending...';
 
     try {
+        const { data: { session } } = await window.supabase.auth.getSession();
         const res = await fetch("{{ route('ticket.reserve') }}", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
+                'Authorization': `Bearer ${session?.access_token ?? ''}`,
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
             body: JSON.stringify({
                 full_name: fullName,
-                email: email,
                 phone: phone,
                 quantity: quantity,
                 show_date: document.getElementById('showDate').value,
@@ -787,7 +816,7 @@ async function handleFormSubmit(event) {
             })
         });
 
-        if (res.status === 409) {
+        if (res.status === 401 || res.status === 409) {
             alert((await res.json()).message);
             return;
         }
@@ -818,16 +847,59 @@ function closeModal() {
     document.getElementById('receipt-modal').classList.add('hidden');
 }
        
-        // Mock Download Pass action
-        function downloadPass() {
-            const passText = `Ado Concert Digital Ticket Pass\nPass ID: ${document.getElementById('modal-pass-id').textContent}\nAttendee: ${document.getElementById('modal-name').textContent}\nDate: ${document.getElementById('modal-date').textContent}`;
-            const element = document.createElement('a');
-            const file = new Blob([passText], {type: 'text/plain'});
-            element.href = URL.createObjectURL(file);
-            element.download = "Ado_Concert_Pass.txt";
-            document.body.appendChild(element);
-            element.click();
-            document.body.removeChild(element);
+        // Simpan digital pass sebagai gambar PNG
+        async function downloadPass() {
+            const text = id => document.getElementById(id).textContent.trim();
+            await Promise.all(['800 40px Cinzel', '700 30px "Plus Jakarta Sans"'].map(f => document.fonts.load(f)));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 1200;
+            canvas.height = 720;
+            const ctx = canvas.getContext('2d');
+
+            const bg = ctx.createLinearGradient(0, 0, 1200, 720);
+            bg.addColorStop(0, '#080d1e');
+            bg.addColorStop(1, '#1e1b4b');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, 1200, 720);
+            ctx.strokeStyle = '#00f0ff';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(20, 20, 1160, 680);
+
+            const write = (value, x, y, font, color, maxWidth) => {
+                ctx.font = font;
+                ctx.fillStyle = color;
+                ctx.fillText(value, x, y, maxWidth);
+            };
+            const field = (label, id, x, y, maxWidth, color = '#ffffff') => {
+                write(label, x, y, '20px monospace', '#9ca3af');
+                write(text(id), x, y + 40, '700 30px "Plus Jakarta Sans", sans-serif', color, maxWidth);
+            };
+
+            write("ADO WORLD TOUR 'HIBANA'", 70, 110, '800 40px Cinzel, serif', '#ffffff');
+            write('OFFICIAL DIGITAL PASS', 70, 148, '20px monospace', '#06b6d4');
+            field('ATTENDEE', 'modal-name', 70, 220, 620);
+            field('PASS ID', 'modal-pass-id', 760, 220, 370, '#00f0ff');
+            field('DATE', 'modal-date', 70, 330, 300);
+            field('TIER ZONE', 'modal-tier', 400, 330, 330, '#fb7185');
+            field('QUANTITY', 'modal-qty', 760, 330, 370);
+            field('MERCHANDISE ADD-ONS', 'modal-addons', 70, 440, 1060);
+            field('TOTAL', 'modal-total', 70, 570, 620, '#00f0ff');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(760, 550, 370, 100);
+            ctx.fillStyle = '#000000';
+            let x = 780;
+            for (let i = 0; x < 1105; i++) {
+                const width = [4, 2, 6, 2, 4, 8, 2][i % 7];
+                ctx.fillRect(x, 565, width, 70);
+                x += width + 4;
+            }
+
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL('image/png');
+            link.download = `${text('modal-pass-id')}.png`;
+            link.click();
         }
 
         // Countdown Timer Logic

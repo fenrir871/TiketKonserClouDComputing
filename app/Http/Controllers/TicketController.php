@@ -24,9 +24,21 @@ class TicketController extends Controller
 
     public function store(Request $request)
     {
+        $supabase = fn () => Http::baseUrl((string) config('services.supabase.url'))
+            ->withHeaders(['apikey' => config('services.supabase.secret')]);
+
+        // Supabase Auth yang memastikan token login asli dan belum kedaluwarsa
+        $token = $request->bearerToken();
+        $user = $token ? $supabase()->withToken($token)->get('/auth/v1/user') : null;
+
+        if (! $user || $user->forbidden()) {
+            return response()->json(['message' => 'Silakan login dulu sebelum memesan tiket.'], 401);
+        }
+
+        $email = $user->throw()->json('email');
+
         $data = $request->validate([
             'full_name' => 'required|string|max:100',
-            'email'     => 'required|email',
             'phone'     => 'required|string|max:30',
             'quantity'  => 'required|integer|min:1|max:4',
             'show_date' => 'required|in:2026-11-14,2026-11-15',
@@ -48,7 +60,7 @@ class TicketController extends Controller
         $ticket = [
             'pass_id'   => 'ADO-' . random_int(100000, 999999) . '-2026',
             'name'      => $data['full_name'],
-            'email'     => $data['email'],
+            'email'     => $email,
             'phone'     => $data['phone'],
             'date'      => $data['show_date'],
             'tier'      => $tier['name'],
@@ -58,8 +70,8 @@ class TicketController extends Controller
             'total'     => $total,
         ];
 
-        $reserved = Http::withHeaders(['apikey' => config('services.supabase.secret')])
-            ->post(config('services.supabase.url') . '/rest/v1/rpc/reserve_ticket', [
+        $reserved = $supabase()
+            ->post('/rest/v1/rpc/reserve_ticket', [
                 'ticket' => [...$ticket, 'tier' => $data['tier']],
             ])
             ->throw()
